@@ -403,15 +403,19 @@ public final class HardwareBuffer implements Parcelable, AutoCloseable {
     }
 
     /**
-     * Private use only. Called from JNI (ImageReader$SurfaceImage#nativeGetOplusHardwareBuffer)
-     * with a native object that is an {@code sp<GraphicBuffer>} holder rather than an
-     * {@code AHardwareBuffer}. Mirrors the stock OnePlus framework's {@code (JZ)V} constructor:
-     * it intentionally skips nEstimateSize()/registerNativeAllocation(), which assume an
-     * AHardwareBuffer; the native holder's lifetime is managed by the OnePlus camera (APS) side.
-     * The boolean argument only selects this overload.
+     * Stock OPlus JNI signature. Like the {@code (J)V} constructor, this takes ownership of a
+     * heap-allocated {@code sp<GraphicBuffer>} and uses the same native finalizer.
      */
     private HardwareBuffer(long nativeObject, boolean isGraphicBufferHolder) {
-        mNativeObject = nativeObject;
+        this(nativeObject);
+    }
+
+    // JNI passes a borrowed GraphicBuffer*. Acquire a holder only after the Java object and
+    // registry exist: registerNativeAllocation takes ownership even if it throws an OOME.
+    private HardwareBuffer(long graphicBuffer, long size) {
+        final NativeAllocationRegistry registry = getRegistry(size);
+        mNativeObject = nAcquireGraphicBuffer(graphicBuffer);
+        mCleaner = registry.registerNativeAllocation(this, mNativeObject);
         mCloseGuard.open("HardwareBuffer.close");
     }
 
@@ -537,9 +541,6 @@ public final class HardwareBuffer implements Parcelable, AutoCloseable {
         if (!isClosed()) {
             mCloseGuard.close();
             mNativeObject = 0;
-            // mCleaner is null for buffers created via the HardwareBuffer(long, boolean)
-            // ctor (OnePlus sp<GraphicBuffer> holder); their native lifetime is owned by
-            // the caller, so there is nothing to free here.
             if (mCleaner != null) {
                 mCleaner.run();
                 mCleaner = null;
@@ -605,6 +606,7 @@ public final class HardwareBuffer implements Parcelable, AutoCloseable {
     private static native long nCreateHardwareBuffer(int width, int height, int format, int layers,
             long usage);
     private static native long nCreateFromGraphicBuffer(GraphicBuffer graphicBuffer);
+    private static native long nAcquireGraphicBuffer(long graphicBuffer);
     private static native long nGetNativeFinalizer();
     private static native void nWriteHardwareBufferToParcel(long nativeObject, Parcel dest);
     private static native long nReadHardwareBufferFromParcel(Parcel in);

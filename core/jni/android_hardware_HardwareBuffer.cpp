@@ -54,13 +54,9 @@ static struct {
     jmethodID ctor;
 } gHardwareBufferClassInfo;
 
-class GraphicBufferWrapper {
-public:
-    explicit GraphicBufferWrapper(const sp<GraphicBuffer>& buffer)
-            : buffer(buffer) {}
-
-    sp<GraphicBuffer> buffer;
-};
+// OPlus APS reads mNativeObject as an sp<GraphicBuffer>*. Use that actual type for
+// every wrapper so accessors, size accounting and the finalizer agree on its layout.
+using GraphicBufferWrapper = sp<GraphicBuffer>;
 
 // ----------------------------------------------------------------------------
 // HardwareBuffer lifecycle
@@ -100,8 +96,12 @@ static jlong android_hardware_HardwareBuffer_createFromGraphicBuffer(JNIEnv* env
     return reinterpret_cast<jlong>(wrapper);
 }
 
-static void destroyWrapper(GraphicBufferWrapper* wrapper) {
-    delete wrapper;
+static jlong android_hardware_HardwareBuffer_acquireGraphicBuffer(JNIEnv*, jclass, jlong ptr) {
+    return reinterpret_cast<jlong>(new GraphicBufferWrapper(reinterpret_cast<GraphicBuffer*>(ptr)));
+}
+
+static void destroyWrapper(void* wrapper) {
+    delete static_cast<GraphicBufferWrapper*>(wrapper);
 }
 
 static jlong android_hardware_HardwareBuffer_getNativeFinalizer(JNIEnv* env, jobject clazz) {
@@ -129,7 +129,7 @@ static jboolean android_hardware_HardwareBuffer_isSupported(JNIEnv* env, jobject
 
 static inline GraphicBuffer* GraphicBufferWrapper_to_GraphicBuffer(
         jlong nativeObject) {
-    return reinterpret_cast<GraphicBufferWrapper*>(nativeObject)->buffer.get();
+    return reinterpret_cast<GraphicBufferWrapper*>(nativeObject)->get();
 }
 
 static jint android_hardware_HardwareBuffer_getWidth(JNIEnv* env, jobject clazz,
@@ -163,9 +163,7 @@ static jlong android_hardware_HardwareBuffer_getUsage(JNIEnv* env,
     return static_cast<jlong>(AHardwareBuffer_convertFromGrallocUsageBits(buffer->getUsage()));
 }
 
-static jlong android_hardware_HardwareBuffer_estimateSize(jlong nativeObject) {
-    GraphicBuffer* buffer = GraphicBufferWrapper_to_GraphicBuffer(nativeObject);
-
+static jlong estimateSize(const GraphicBuffer* buffer) {
     uint32_t bpp = bytesPerPixel(buffer->getPixelFormat());
     if (bpp == 0) {
         // If the pixel format is not recognized, use 1 as default.
@@ -174,7 +172,11 @@ static jlong android_hardware_HardwareBuffer_estimateSize(jlong nativeObject) {
 
     const uint32_t bufferStride =
             buffer->getStride() > 0 ? buffer->getStride() : buffer->getWidth();
-    return static_cast<jlong>(static_cast<uint64_t>(buffer->getHeight() * bufferStride * bpp));
+    return static_cast<jlong>(buffer->getHeight()) * bufferStride * bpp;
+}
+
+static jlong android_hardware_HardwareBuffer_estimateSize(jlong nativeObject) {
+    return estimateSize(GraphicBufferWrapper_to_GraphicBuffer(nativeObject));
 }
 
 static jlong android_hardware_HardwareBuffer_getId(jlong nativeObject) {
@@ -228,11 +230,9 @@ AHardwareBuffer* android_hardware_HardwareBuffer_getNativeHardwareBuffer(
 jobject android_hardware_HardwareBuffer_createFromAHardwareBuffer(
         JNIEnv* env, AHardwareBuffer* hardwareBuffer) {
     GraphicBuffer* buffer = AHardwareBuffer_to_GraphicBuffer(hardwareBuffer);
-    GraphicBufferWrapper* wrapper = new GraphicBufferWrapper(buffer);
     jobject hardwareBufferObj = env->NewObject(gHardwareBufferClassInfo.clazz,
-            gHardwareBufferClassInfo.ctor, reinterpret_cast<jlong>(wrapper));
+            gHardwareBufferClassInfo.ctor, reinterpret_cast<jlong>(buffer), estimateSize(buffer));
     if (hardwareBufferObj == NULL) {
-        delete wrapper;
         if (env->ExceptionCheck()) {
             ALOGE("Could not create instance of HardwareBuffer from AHardwareBuffer.");
             LOGE_EX(env);
@@ -283,6 +283,7 @@ static const JNINativeMethod gMethods[] = {
             (void*) android_hardware_HardwareBuffer_create },
     { "nCreateFromGraphicBuffer", "(Landroid/graphics/GraphicBuffer;)J",
             (void*) android_hardware_HardwareBuffer_createFromGraphicBuffer },
+    { "nAcquireGraphicBuffer", "(J)J", (void*) android_hardware_HardwareBuffer_acquireGraphicBuffer },
     { "nGetNativeFinalizer", "()J",
             (void*) android_hardware_HardwareBuffer_getNativeFinalizer },
     { "nWriteHardwareBufferToParcel",  "(JLandroid/os/Parcel;)V",
@@ -315,7 +316,7 @@ int register_android_hardware_HardwareBuffer(JNIEnv* env) {
     gHardwareBufferClassInfo.mNativeObject = GetFieldIDOrDie(env,
             gHardwareBufferClassInfo.clazz, "mNativeObject", "J");
     gHardwareBufferClassInfo.ctor = GetMethodIDOrDie(env,
-            gHardwareBufferClassInfo.clazz, "<init>", "(J)V");
+            gHardwareBufferClassInfo.clazz, "<init>", "(JJ)V");
 
     return err;
 }
