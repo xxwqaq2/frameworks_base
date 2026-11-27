@@ -5234,6 +5234,9 @@ public abstract class Context {
     @Deprecated
     public static final String VIBRATOR_SERVICE = "vibrator";
 
+    /** @hide */
+    public static final String LINEARMOTOR_VIBRATOR_SERVICE = "linearmotor";
+
     /**
      * Use with {@link #getSystemService(String)} to retrieve a {@link
      * android.app.StatusBarManager} for interacting with the status bar and quick settings.

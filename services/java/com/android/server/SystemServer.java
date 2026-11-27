@@ -1748,6 +1748,14 @@ public final class SystemServer implements Dumpable {
                 t.traceBegin("StartVibratorManagerService");
                 mSystemServiceManager.startService(VibratorManagerService.Lifecycle.class);
                 t.traceEnd();
+
+                if (SystemServiceRegistry.getSystemServiceClassName(
+                        Context.LINEARMOTOR_VIBRATOR_SERVICE) != null) {
+                    t.traceBegin("StartLinearmotorVibratorService");
+                    mSystemServiceManager.startService(
+                            "com.android.server.vibrator.LinearmotorVibratorService");
+                    t.traceEnd();
+                }
             }
 
             if (!isTv && android.os.multisensory.Flags.enableMultisensoryFeedback()) {

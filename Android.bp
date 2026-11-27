@@ -476,9 +476,16 @@ java_library {
 java_defaults {
     name: "framework-minus-apex-with-libs-defaults",
     defaults: ["framework-minus-apex-defaults"],
+    srcs: select(soong_config_variable("camera", "target_ships_oplus_cam"), {
+        "true": ["core/oplus/camera/OplusCameraFrameworkInitializer.java"],
+        default: ["core/oplus/stub/OplusCameraFrameworkInitializer.java"],
+    }),
     libs: [
         "framework-non-updatable-unbundled-impl-libs",
-    ],
+    ] + select(soong_config_variable("camera", "target_ships_oplus_cam"), {
+        "true": ["//hardware/oplus:oplus-fwk-vibrator-lib"],
+        default: [],
+    }),
 }
 
 java_defaults {
@@ -527,12 +534,15 @@ telecom_framework_minus_apex_visibility_defaults {
 java_library {
     name: "framework-minus-apex-headers",
     defaults: ["framework-minus-apex-defaults"],
+    // The device vibrator library itself compiles against these headers.
+    srcs: ["core/oplus/stub/OplusCameraFrameworkInitializer.java"],
     installable: false,
     // For backwards compatibility.
     stem: "framework",
     apex_available: ["//apex_available:platform"],
     visibility: [
         "//frameworks/base:__subpackages__",
+        "//hardware/oplus/oplus-fwk",
         "//packages/modules/NeuralNetworks:__subpackages__",
         // TODO(b/429127828): Clean this up along with RELEASE_TELEPHONY_MODULE
         "//packages/modules/Telephony:__subpackages__",
@@ -772,6 +782,7 @@ filegroup {
         ":framework-mime-sources", // mimemap builds separately but has no separate droidstubs.
         ":framework-minus-apex-aconfig-srcjars",
         ":framework-non-updatable-sources",
+        "core/oplus/stub/OplusCameraFrameworkInitializer.java",
         ":opt-telephony-srcs",
         ":opt-net-voip-srcs",
         ":modules-utils-xml-shared-srcs",

@@ -160,7 +160,10 @@ java_library_static {
         "java/com/android/server/am/EventLogTags.logtags",
         "java/com/android/server/wm/EventLogTags.logtags",
         "java/com/android/server/policy/EventLogTags.logtags",
-    ],
+    ] + select(soong_config_variable("camera", "target_ships_oplus_cam"), {
+        "true": ["oplus/LinearmotorVibratorService.java"],
+        default: [],
+    }),
 
     libs: [
         "android.frameworks.location.altitude-V2-java",
@@ -183,7 +186,10 @@ java_library_static {
         "service-telecom.stubs.system_server",
         "services.net",
         "org.lineageos.platform.internal",
-    ],
+    ] + select(soong_config_variable("camera", "target_ships_oplus_cam"), {
+        "true": ["//hardware/oplus:oplus-fwk-vibrator-lib"],
+        default: [],
+    }),
     plugins: ["ImmutabilityAnnotationProcessor"],
 
     required: [
